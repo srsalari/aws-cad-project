@@ -1,6 +1,7 @@
 # 🚀 WordPress on AWS with CDK
 
-# AWS Codepiple added
+![AWS CDK](https://img.shields.io/badge/AWS_CDK-FF9900?style=flat&logo=amazonwebservices&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 
 This repository contains AWS CDK stacks that build a **highly available** and **scalable** WordPress deployment on AWS. It is split into two main stacks:
 
@@ -23,7 +24,6 @@ This repository contains AWS CDK stacks that build a **highly available** and **
   - [3️⃣ Bootstrapping CDK](#3️⃣-bootstrapping-cdk)
   - [4️⃣ Deploy the Stacks](#4️⃣-deploy-the-stacks)
   - [5️⃣ Verify Deployment](#5️⃣-verify-deployment)
-- [🛠 Post-Deployment Steps](#-post-deployment-steps)
 - [🦜 Cleanup](#-cleanup)
 - [🔒 Security Considerations](#-security-considerations)
 - [📝 License](#-license)
@@ -31,6 +31,24 @@ This repository contains AWS CDK stacks that build a **highly available** and **
 ---
 
 ## 🛠 Architecture Overview
+
+```mermaid
+flowchart TB
+    user([Visitor]) --> alb[Application Load Balancer]
+    subgraph vpc["VPC 10.50.0.0/16 (WordpressVpcStack)"]
+        subgraph public["Public subnets"]
+            alb
+        end
+        subgraph private["Private subnets"]
+            asg[Auto Scaling group<br/>2 to 20 EC2 t2.micro, target 60% CPU]
+            rds[(RDS MySQL 8.0<br/>db.t3.micro)]
+        end
+    end
+    alb --> asg
+    asg --> rds
+    github([GitHub push]) --> cb[CodeBuild<br/>buildspec.yml] -- "cdk deploy" --> vpc
+```
+
 
 ### 1️⃣ **Networking (WordpressVpcStack)**
 
@@ -50,7 +68,12 @@ This repository contains AWS CDK stacks that build a **highly available** and **
 
 - 💄 **Amazon RDS** (MySQL) for WordPress database, deployed in private subnets.
 
-### 4️⃣ **CloudFormation Outputs**
+### 4️⃣ **CI/CD (buildspec.yml)**
+
+- 🔁 `buildspec.yml` at the repository root lets AWS CodeBuild (for example, as a CodePipeline stage) install dependencies, run the tests, synthesize and run `cdk deploy` on every push.
+- 🧪 `lib/pipeline-stack.ts` contains a CDK Pipelines version of the same idea. It isn't wired into `bin/wordpress-app.ts` yet; set your own GitHub repository and AWS account in it before using it.
+
+### 5️⃣ **CloudFormation Outputs**
 
 - 📌 **ALB DNS Name** → Retrieve it to access WordPress after deployment.
 - 📌 **Exported IDs** (VPC, Security Groups, Subnet Group) for cross-stack references.
@@ -83,8 +106,8 @@ This repository contains AWS CDK stacks that build a **highly available** and **
 ### 1️⃣ Clone the Repository
 
 ```bash
-git clone https://github.com/YourUsername/YourRepository.git
-cd YourRepository
+git clone https://github.com/srsalari/aws-cad-project.git
+cd aws-cad-project/wordpress-app
 ```
 
 ### 2️⃣ Install Dependencies
@@ -103,6 +126,8 @@ cdk bootstrap aws://<ACCOUNT_ID>/<REGION>
 
 ### 4️⃣ Deploy the Stacks
 
+The app stack imports values exported by the VPC stack, so deploy them in order:
+
 1. **Deploy the VPC stack**:
    ```bash
    cdk deploy WordpressVpcStack
@@ -111,6 +136,8 @@ cdk bootstrap aws://<ACCOUNT_ID>/<REGION>
    ```bash
    cdk deploy WordpressAppStack
    ```
+
+To deploy only one stack from CI, pass a context value: `-c stack=V` (VPC only), `-c stack=A` (app only), or leave it unset for both.
 
 ### 5️⃣ Verify Deployment
 
@@ -137,7 +164,7 @@ To **remove resources** & avoid **ongoing costs**, run:
 
 ## 🔒 Security Considerations
 
-- **Use AWS Secrets Manager** instead of storing credentials in plain text.
+- **Change the database password before deploying.** The RDS master password is set in plain text in `lib/wordpress-app-stack.ts` for the demo. Move it to **AWS Secrets Manager** (for example with `rds.DatabaseSecret`) for anything beyond a lab.
 - **Restrict SSH Access** → Avoid `0.0.0.0/0` for SSH. Use trusted IPs or AWS Session Manager.
 - **Keep EC2 & RDS in Private Subnets** for better security.
 
@@ -152,5 +179,5 @@ Feel free to **use, modify, and distribute** this code under the license terms.
 
 ### 🎉 Thanks for using this AWS CDK solution!
 
-✨ If you have **questions** or **suggestions**, please **[open an issue](../../issues)**.  
+✨ If you have **questions** or **suggestions**, please **[open an issue](https://github.com/srsalari/aws-cad-project/issues)**.  
 Happy coding! 🚀
